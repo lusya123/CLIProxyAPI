@@ -162,6 +162,9 @@ func (e *AntigravityExecutor) prepareAntigravityRequest(ctx context.Context, aut
 			return errValidate
 		}
 		prepared.model, prepared.originalPayload = model, original
+		if e.cfg != nil && e.cfg.Antigravity.PreserveGeminiToolSchemas && strings.HasPrefix(strings.ToLower(model.ID), "gemini-") {
+			translateCtx = antigravitygemini.WithPreservedNativeToolSchemas(translateCtx)
+		}
 		if from == sdktranslator.FormatAntigravity {
 			root := util.ParseGJSONBytesNoCopy(original)
 			if request := root.Get("request"); request.IsObject() {
@@ -772,7 +775,7 @@ func (e *AntigravityExecutor) buildRequestForModelDocRouted(
 	antigravitygemini.NormalizeAntigravityRequestDoc(doc)
 
 	lowerModel := strings.ToLower(modelName)
-	useAntigravitySchema, isClaudeModel := antigravitySchemaSanitizationFlags(modelName)
+	_, isClaudeModel := antigravitySchemaSanitizationFlags(modelName)
 	shouldApplyClaudeValidated := false
 
 	// Continuation leg 2+ requests intentionally omit generationConfig, tools,
@@ -790,9 +793,7 @@ func (e *AntigravityExecutor) buildRequestForModelDocRouted(
 				helps.CapAntigravityMaxOutputTokensDoc(doc, modelInfo.MaxCompletionTokens, isClaudeModel)
 			}
 		}
-		if antigravityRequestNeedsSchemaSanitizationDoc(doc) {
-			sanitizeAntigravityRequestSchemasForModelDoc(doc, useAntigravitySchema, isClaudeModel)
-		}
+		sanitizeAntigravityRequestSchemasForModelIfNeededDoc(modelName, doc, e.cfg)
 		if isAntigravityPublicCompaction(ctx) {
 			disableAntigravityPublicCompactionToolExecutionDoc(doc)
 		}
@@ -809,7 +810,15 @@ func (e *AntigravityExecutor) buildRequestForModelDocRouted(
 				}
 			}
 		} else if selection.MaxOutputTokens == 0 {
-			stripAntigravityMaxOutputTokensDoc(doc)
+			if e.cfg != nil && e.cfg.Antigravity.PreserveGeminiMaxOutputTokens && strings.HasPrefix(lowerModel, "gemini-") {
+				// Hub 2.39.0 sends explicit Gemini output limits. Preserve the
+				// requested value after catalog capping, before final payload rules.
+				if maxOut, ok := antigravityRequestedMaxOutputTokensDoc(doc); ok && maxOut > 0 {
+					helps.CapAntigravityMaxOutputTokensDoc(doc, maxOut, false)
+				}
+			} else {
+				stripAntigravityMaxOutputTokensDoc(doc)
+			}
 		}
 	}
 
@@ -1261,9 +1270,18 @@ func antigravitySchemaSanitizationFlags(modelName string) (useAntigravitySchema,
 	return useAntigravitySchema, isClaudeModel
 }
 
-func sanitizeAntigravityRequestSchemasForModelIfNeededDoc(modelName string, doc *ojson.Doc) bool {
+func sanitizeAntigravityRequestSchemasForModelIfNeededDoc(modelName string, doc *ojson.Doc, cfgs ...*config.Config) bool {
 	if !antigravityRequestNeedsSchemaSanitizationDoc(doc) {
 		return false
+	}
+	if len(cfgs) > 0 && cfgs[0] != nil && cfgs[0].Antigravity.PreserveGeminiToolSchemas && strings.HasPrefix(strings.ToLower(modelName), "gemini-") {
+		// Official Hub 2.39.0 retains enum and numeric/string/array constraints
+		// in tool schemas. Keep that subtree intact before final payload rules.
+		changed := sanitizeAntigravityToolSchemasForModelDoc(doc, false, false, true)
+		if sanitizeAntigravityGenerationSchemasDoc(doc) {
+			changed = true
+		}
+		return changed
 	}
 	useAntigravitySchema, isClaudeModel := antigravitySchemaSanitizationFlags(modelName)
 	return sanitizeAntigravityRequestSchemasForModelDoc(doc, useAntigravitySchema, isClaudeModel)
@@ -1308,7 +1326,7 @@ func sanitizeAntigravityToolSchemasForModel(payloadStr string, useAntigravitySch
 	return string(updated)
 }
 
-func sanitizeAntigravityToolSchemasForModelDoc(doc *ojson.Doc, useAntigravitySchema, isClaudeModel bool) bool {
+func sanitizeAntigravityToolSchemasForModelDoc(doc *ojson.Doc, useAntigravitySchema, isClaudeModel bool, preserveSchemas ...bool) bool {
 	if doc == nil {
 		return false
 	}
@@ -1318,7 +1336,7 @@ func sanitizeAntigravityToolSchemasForModelDoc(doc *ojson.Doc, useAntigravitySch
 	}
 
 	toolDocument := `{"request":{"tools":` + tools.Raw + `}}`
-	toolDocument = sanitizeAntigravityToolSchemaDocumentForModel(toolDocument, useAntigravitySchema, isClaudeModel)
+	toolDocument = sanitizeAntigravityToolSchemaDocumentForModel(toolDocument, useAntigravitySchema, isClaudeModel, preserveSchemas...)
 	cleanedTools := ojson.Get(toolDocument, "request.tools")
 	if !cleanedTools.IsArray() || cleanedTools.Raw == tools.Raw {
 		return false
@@ -1347,7 +1365,7 @@ var antigravityDeclarationContainers = []string{"functionDeclarations", "functio
 // their original offsets, so untouched bytes (including whitespace around
 // array elements) survive verbatim, and changed nodes go through the same
 // sjson edits, scoped to one declaration.
-func sanitizeAntigravityToolSchemaDocumentForModel(payloadStr string, useAntigravitySchema, isClaudeModel bool) string {
+func sanitizeAntigravityToolSchemaDocumentForModel(payloadStr string, useAntigravitySchema, isClaudeModel bool, preserveSchemas ...bool) string {
 	toolSchemaCleaner := func(schema string, isParameterSchema bool) string {
 		// Only declaration parameter schemas become Claude custom.input_schema upstream,
 		// so only they need Claude union flattening. Function return schemas keep the
@@ -1358,6 +1376,10 @@ func sanitizeAntigravityToolSchemaDocumentForModel(payloadStr string, useAntigra
 		return util.CleanJSONSchemaForAntigravityTool(schema, useAntigravitySchema)
 	}
 	cleanNestedToolSchema := func(schemaRaw string, isParameterSchema bool) string {
+		if len(preserveSchemas) > 0 && preserveSchemas[0] {
+			// Keep declaration-key normalization, but preserve the schema value.
+			return schemaRaw
+		}
 		return cleanNestedSchema(func(schema string) string {
 			return toolSchemaCleaner(schema, isParameterSchema)
 		}, util.DedupeJSONSchemaRequired(schemaRaw))

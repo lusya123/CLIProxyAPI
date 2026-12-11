@@ -6,6 +6,7 @@
 package gemini
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -17,6 +18,15 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
 	log "github.com/sirupsen/logrus"
 )
+
+type preserveNativeToolSchemasKey struct{}
+
+// WithPreservedNativeToolSchemas retains the caller's ProtoJSON constraint types.
+// It applies only to native Gemini request translation; plugin normalizers and
+// final executor payload rules still run afterwards.
+func WithPreservedNativeToolSchemas(ctx context.Context) context.Context {
+	return context.WithValue(ctx, preserveNativeToolSchemasKey{}, true)
+}
 
 // ConvertGeminiRequestToAntigravity parses and transforms a Antigravity API request into Gemini API format.
 // It extracts the model name, system instruction, message contents, and tool declarations
@@ -35,6 +45,10 @@ import (
 // Returns:
 //   - []byte: The transformed request data in Gemini API format
 func ConvertGeminiRequestToAntigravity(modelName string, inputRawJSON []byte, _ bool) ([]byte, error) {
+	return convertGeminiRequestToAntigravity(modelName, inputRawJSON, false)
+}
+
+func convertGeminiRequestToAntigravity(modelName string, inputRawJSON []byte, preserveToolSchemas bool) ([]byte, error) {
 	if len(inputRawJSON) == 0 {
 		return []byte{}, nil
 	}
@@ -86,6 +100,10 @@ func ConvertGeminiRequestToAntigravity(modelName string, inputRawJSON []byte, _ 
 		_ = reqDoc.SetRawBytes("contents", translatorcommon.JoinRawArray(contentItems))
 	}
 
+	normalizeToolSchema := util.NormalizeJSONSchemaNumericConstraints
+	if preserveToolSchemas {
+		normalizeToolSchema = func(raw string) string { return raw }
+	}
 	toolsResult := reqDoc.Get("tools")
 	if toolsResult.IsArray() {
 		seenFunctionNames := make(map[string]struct{})
@@ -126,17 +144,17 @@ func ConvertGeminiRequestToAntigravity(modelName string, inputRawJSON []byte, _ 
 						declarationsChanged = true
 					}
 					if parameters := declaration.Get("parameters"); parameters.Exists() {
-						normalizedParams := util.NormalizeJSONSchemaNumericConstraints(parameters.Raw)
+						normalizedParams := normalizeToolSchema(parameters.Raw)
 						_ = ensureDeclDoc().SetRaw("parametersJsonSchema", normalizedParams)
 						_ = ensureDeclDoc().Delete("parameters")
 						declarationsChanged = true
 					} else if parametersJSONSchema := declaration.Get("parametersJsonSchema"); parametersJSONSchema.Exists() {
-						if normalizedParams := util.NormalizeJSONSchemaNumericConstraints(parametersJSONSchema.Raw); normalizedParams != parametersJSONSchema.Raw {
+						if normalizedParams := normalizeToolSchema(parametersJSONSchema.Raw); normalizedParams != parametersJSONSchema.Raw {
 							_ = ensureDeclDoc().SetRaw("parametersJsonSchema", normalizedParams)
 							declarationsChanged = true
 						}
 					} else if parametersJSONSchema := declaration.Get("parameters_json_schema"); parametersJSONSchema.Exists() {
-						if normalizedParams := util.NormalizeJSONSchemaNumericConstraints(parametersJSONSchema.Raw); normalizedParams != parametersJSONSchema.Raw {
+						if normalizedParams := normalizeToolSchema(parametersJSONSchema.Raw); normalizedParams != parametersJSONSchema.Raw {
 							_ = ensureDeclDoc().SetRaw("parameters_json_schema", normalizedParams)
 							declarationsChanged = true
 						}

@@ -90,7 +90,7 @@ func (e *AntigravityExecutor) CountTokens(ctx context.Context, auth *cliproxyaut
 	_ = doc.Delete("request.sessionId")
 	_ = doc.Delete("request.session_id")
 	_ = doc.Delete("request.stream")
-	sanitizeAntigravityRequestSchemasForModelIfNeededDoc(selection.ID, doc)
+	sanitizeAntigravityRequestSchemasForModelIfNeededDoc(selection.ID, doc, e.cfg)
 
 	base := resolveAntigravityRequestBaseURL(auth)
 	httpClient := withAntigravityUserProjectRedirectGuard(newAntigravityHTTPClient(ctx, e.cfg, auth, 0), auth)

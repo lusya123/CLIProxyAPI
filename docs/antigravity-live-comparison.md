@@ -1,5 +1,7 @@
 # Antigravity CLI comparison, 2026-12-11
 
+> Historical CLI-only experiment. The later [Hub 2.39.0 comparison](antigravity-desktop-2390-comparison.md) includes actual desktop requests, decoded HTTP payload comparison, and additional compatibility options.
+
 This branch adds an opt-in ALPN adjustment and a passive TLS observation tool. It does **not** establish complete request parity, identify the cause of an account suspension, or guarantee that an account will avoid restrictions.
 
 The baseline was upstream commit `8aaf875c8dddf577d47f57b01206bdffa255ddbb`, built with Go 1.26.10 on macOS arm64. The official reference was `agy 1.5.29`, obtained through the manifest linked by Google's official CLI installer, with its SHA512 verified. The previously installed desktop app was 2.0.1 and was not the reference used for successful inference.

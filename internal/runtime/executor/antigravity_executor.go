@@ -315,7 +315,7 @@ func cloneTransportWithHTTP11(base *http.Transport, cfgs ...*config.Config) *htt
 	} else {
 		clone.TLSClientConfig = clone.TLSClientConfig.Clone()
 	}
-	// Preserve the legacy no-ALPN default. Current CLI observations can opt into
+	// Preserve the legacy no-ALPN default. Current Hub and CLI observations can opt into
 	// advertising HTTP/1.1 without enabling HTTP/2 or weakening TLS verification.
 	clone.TLSClientConfig.NextProtos = nil
 	if len(cfgs) > 0 && cfgs[0] != nil && cfgs[0].Antigravity.AdvertiseHTTP11ALPN {
