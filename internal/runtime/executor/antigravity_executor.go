@@ -177,6 +177,7 @@ const (
 )
 
 type antigravityPoolSettings struct {
+	advertiseHTTP11ALPN         bool
 	shortMode                   bool
 	idleConnTimeout             time.Duration
 	maxIdleConnsPerHost         int
@@ -194,6 +195,8 @@ func resolveAntigravityPoolSettings(cfg *config.Config) antigravityPoolSettings 
 	if cfg == nil {
 		return settings
 	}
+
+	settings.advertiseHTTP11ALPN = cfg.Antigravity.AdvertiseHTTP11ALPN
 
 	// Pooling is active ONLY when explicitly enabled: true
 	if cfg.Antigravity.ConnectionPool.Enabled == nil || !*cfg.Antigravity.ConnectionPool.Enabled {
@@ -275,9 +278,10 @@ func closeAntigravityAuthIdleTransports(auth *cliproxyauth.Auth) {
 // base is set: proxy for a credential-scoped proxy pool, base for a transport handed
 // in through the request context, and neither for a direct pool.
 // Resolved pool settings (shortMode, idleConnTimeout, maxIdleConnsPerHost,
-// maxIdleConnsPerHostExplicit) are included in the key to prevent stale transport
+// maxIdleConnsPerHostExplicit, advertiseHTTP11ALPN) are included in the key to prevent stale transport
 // reuse across configuration hot-reloads under load.
 type antigravityTransportKey struct {
+	advertiseHTTP11ALPN         bool
 	credential                  string
 	proxy                       string
 	base                        *http.Transport
@@ -311,9 +315,12 @@ func cloneTransportWithHTTP11(base *http.Transport, cfgs ...*config.Config) *htt
 	} else {
 		clone.TLSClientConfig = clone.TLSClientConfig.Clone()
 	}
-	// Native Antigravity sends no ALPN extension. With HTTP/2 disabled above,
-	// an empty NextProtos keeps the wire shape aligned while using HTTP/1.1.
+	// Preserve the legacy no-ALPN default. Current CLI observations can opt into
+	// advertising HTTP/1.1 without enabling HTTP/2 or weakening TLS verification.
 	clone.TLSClientConfig.NextProtos = nil
+	if len(cfgs) > 0 && cfgs[0] != nil && cfgs[0].Antigravity.AdvertiseHTTP11ALPN {
+		clone.TLSClientConfig.NextProtos = []string{"http/1.1"}
+	}
 	applyAntigravityPoolLimits(clone, cfgs...)
 	return clone
 }
@@ -397,6 +404,7 @@ func antigravityHTTP11Transport(auth *cliproxyauth.Auth, base *http.Transport, c
 		idleConnTimeout:             settings.idleConnTimeout,
 		maxIdleConnsPerHost:         settings.maxIdleConnsPerHost,
 		maxIdleConnsPerHostExplicit: settings.maxIdleConnsPerHostExplicit,
+		advertiseHTTP11ALPN:         settings.advertiseHTTP11ALPN,
 	}
 	transport, errGet := antigravityTransports.Get(key, func() (*http.Transport, error) {
 		return cloneTransportWithHTTP11(base, cfgs...), nil
@@ -432,6 +440,7 @@ func antigravityProxiedHTTP11Transport(auth *cliproxyauth.Auth, proxyURL string,
 		idleConnTimeout:             settings.idleConnTimeout,
 		maxIdleConnsPerHost:         settings.maxIdleConnsPerHost,
 		maxIdleConnsPerHostExplicit: settings.maxIdleConnsPerHostExplicit,
+		advertiseHTTP11ALPN:         settings.advertiseHTTP11ALPN,
 	}
 	transport, errGet := antigravityTransports.Get(key, func() (*http.Transport, error) {
 		base, _, errBuild := proxyutil.BuildHTTPTransport(proxyURL)
@@ -547,8 +556,8 @@ func newAntigravityTurnClient(ctx context.Context, cfg *config.Config, auth *cli
 }
 
 // newAntigravityHTTPClient creates an HTTP client specifically for Antigravity,
-// enforcing HTTP/1.1 by disabling HTTP/2 to match the native Antigravity client, which
-// negotiates TLS 1.3 without advertising an ALPN protocol and therefore never uses h2.
+// enforcing HTTP/1.1 by disabling HTTP/2. ALPN advertisement is opt-in because
+// observed official client versions differ; neither mode enables h2.
 // The underlying Transport is always shared so keep-alive connections survive across
 // requests instead of forcing a fresh TCP + TLS handshake every time.
 func newAntigravityHTTPClient(ctx context.Context, cfg *config.Config, auth *cliproxyauth.Auth, timeout time.Duration) (clientOut *http.Client) {

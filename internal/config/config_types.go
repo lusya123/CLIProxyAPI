@@ -318,6 +318,10 @@ const (
 
 // AntigravityConfig configures provider-wide Antigravity request behavior.
 type AntigravityConfig struct {
+	// AdvertiseHTTP11ALPN offers http/1.1 in ClientHello, as observed in agy CLI 1.5.29.
+	// This controls ALPN only; it does not reproduce the full native TLS fingerprint.
+	AdvertiseHTTP11ALPN bool `yaml:"advertise-http11-alpn,omitempty" json:"advertise-http11-alpn,omitempty"`
+
 	RefreshMode                 string `yaml:"refresh-mode,omitempty" json:"refresh-mode,omitempty"`
 	RefreshLead                 string `yaml:"refresh-lead,omitempty" json:"refresh-lead,omitempty"`
 	GzipRequestMinBytes         *int   `yaml:"gzip-request-min-bytes,omitempty" json:"gzip-request-min-bytes,omitempty"`
