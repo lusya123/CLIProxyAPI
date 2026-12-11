@@ -62,7 +62,7 @@ Set `HTTPS_PROXY=http://127.0.0.1:18443` for the official CLI process only. Run 
 ```sh
 python3 -B -m unittest discover -s scripts -p 'test_*.py' -v
 go test -count=1 ./internal/runtime/executor \
-  -run '^TestAntigravity(ObservedCLIHTTP11ALPN|ALPNConfigChangeSeparatesCachedTransports)$'
+  -run '^TestAntigravity(ObservedAppHTTP11ALPN|ALPNConfigChangeSeparatesCachedTransports)$'
 go build -o /tmp/cli-proxy-api-alpn ./cmd/server
 go test -p 4 -timeout=120s ./...
 ```

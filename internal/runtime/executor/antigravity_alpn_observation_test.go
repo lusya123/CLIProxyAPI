@@ -25,9 +25,9 @@ func observedALPNConfig(t *testing.T, enabled bool) *config.Config {
 	return cfg.CloneForRuntime()
 }
 
-func TestAntigravityObservedCLIHTTP11ALPN(t *testing.T) {
+func TestAntigravityObservedAppHTTP11ALPN(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
-		t.Run(map[bool]string{false: "default", true: "cli_opt_in"}[enabled], func(t *testing.T) {
+		t.Run(map[bool]string{false: "default", true: "app_opt_in"}[enabled], func(t *testing.T) {
 			protos := make(chan []string, 1)
 			requestProtocols := make(chan string, 1)
 			srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

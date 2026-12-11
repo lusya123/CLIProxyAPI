@@ -1378,7 +1378,7 @@ oauth:
       # preserve-stream-usage-metadata: false   # preserve intermediate usage in upstream SSE frames
       # preserve-gemini-tool-schemas: false      # true forwards already upstream-compatible Gemini tool schemas
       # preserve-gemini-max-output-tokens: false # true preserves caller limits, capped by known catalog limits
-      # advertise-http11-alpn: false            # true advertises only http/1.1, observed in official Hub 2.39.0 and agy CLI 1.5.29
+      # advertise-http11-alpn: false            # true advertises only http/1.1, observed in official Antigravity App 2.39.0
       # This adjusts ALPN only; TLS extensions, key-exchange ordering, and application payloads can still differ.
       # user-agent-platform: darwin/arm64       # host or an explicit Go OS/architecture pair
       # strict-hub-envelope: false              # generate session-scoped Hub request IDs

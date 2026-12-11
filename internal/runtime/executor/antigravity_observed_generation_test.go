@@ -13,7 +13,7 @@ import (
 	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
 )
 
-// Official Hub 2.39.0 and agy 1.5.29 both sent maxOutputTokens on Hydrogen
+// Official Antigravity App 2.39.0 sent maxOutputTokens on Hydrogen
 // requests. A compatibility opt-in must preserve the caller's requested limit
 // while leaving legacy defaults and final payload rules intact.
 func TestAntigravityObservedGeminiOutputLimit(t *testing.T) {

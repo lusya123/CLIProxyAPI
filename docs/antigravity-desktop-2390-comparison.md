@@ -2,6 +2,14 @@
 
 On 2026-12-11, the official macOS Antigravity App, official `agy` CLI, and this CPA branch completed real inference using one authorized account. An equal-input replay of the desktop's Hydrogen High request through CPA initially had 42 non-identity JSON differences. With the opt-ins below, it had zero: field names, values, and JSON types matched after excluding six fresh request/session identifiers. This is a bounded compatibility result, not complete client equivalence or evidence that account restrictions have been eliminated.
 
+## Alignment target
+
+The implementation target is the official **Antigravity App**, currently verified at 2.39.0 on macOS arm64. "Hub" refers to the App's observed `antigravity/hub` wire identifier and updater naming; it is not a separately installed official product. Preserve that observed identifier rather than inventing `antigravity/app`.
+
+The CLI observations below are historical comparison evidence only. Do not adopt the CLI-specific UA, changelist, `auth_method=consumer` suffix, or TLS extension/group profile as the App target. If future App and CLI observations differ, use the App capture for this branch. Current executor code uses the App identity, and the observed inference TLS lists match the App rather than the CLI.
+
+This target decision does not expand the verified coverage: DNS, native TCP behavior, complete TLS details, background calls, and complete multi-turn behavior remain open as described below.
+
 ## Verified references
 
 | Client | Version | Runtime changelist | Result |

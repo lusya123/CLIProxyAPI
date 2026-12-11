@@ -245,7 +245,8 @@ func antigravityEffectiveVersion() string {
 	return version
 }
 
-// AntigravityUserAgent returns the User-Agent string used by the Antigravity Hub family.
+// AntigravityUserAgent returns the official Antigravity App client identity.
+// The desktop App uses antigravity/hub on the wire; Hub is not a separate app.
 func AntigravityUserAgent() string { return AntigravityUserAgentForPlatform("") }
 
 func AntigravityUserAgentForPlatform(platform string) string {
