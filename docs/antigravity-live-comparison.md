@@ -12,8 +12,10 @@ One existing account was used for both clients. Its ordinary OAuth refresh and c
 | Result | SUCCESS, `OK.` | HTTP 200, `OK` | HTTP 200, `OK` |
 | Inference ClientHello ALPN | `http/1.1` | absent | `http/1.1` |
 | Catalog connection ALPN | `http/1.1` | absent | absent on the independent SDK probe path |
-| Visible model list | 4 Hydrogen variants | 18 models | not remeasured |
+| Model discovery | `agy models`: 4 Hydrogen variants | SDK catalog helper: 18 models | `/v1/models`: 18 after first inference |
 | Reported input tokens | 19,214 | not retained | 52 |
+
+After removing the temporary observer, the patched loopback server completed another direct inference with HTTP 200. Its `/v1/models` endpoint initially returned an empty list after startup and returned 18 models after the first inference. The catalog and CLI lists are different presentation surfaces, so this observation alone does not demonstrate a provider protocol defect.
 
 The prompt was `Reply with exactly: OK. Do not use tools, inspect files, or run commands.` CPA used an OpenAI-compatible request with `max_tokens: 16`; agy used its ordinary agent runtime with its default generation settings, sandbox, and no automatic permission approval. This is not a controlled performance benchmark or an equal-context model-quality test. Both clients worked before the code change. The input-token discrepancy is evidence that identical user text does not produce an identical model context.
 
